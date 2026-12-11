@@ -2,7 +2,7 @@
 
 **What are your Solana bags really worth?**
 
-Live: https://check-your-real-bags.netlify.app · built by [@0xNeodallas](https://x.com/0xNeodallas) for the Long Tail hackathon (Coingecko API x Superteam, Consumer Apps track).
+Live: https://realbags.netlify.app · built by [@0xNeodallas](https://x.com/0xNeodallas) for the Long Tail hackathon (Coingecko API x Superteam, Consumer Apps track).
 
 Your wallet shows price × amount. That number assumes you could sell everything at the current price. In thin memecoin pools you can't: selling moves the price, and some tokens can't be sold at all. Check your real bags asks for a live sell quote for every token in a Solana wallet and shows the gap.
 

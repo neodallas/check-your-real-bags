@@ -6,7 +6,7 @@ import { drawCard, usd } from "./lib/card.js";
 
 // app name (also used on the card; keep index.html in sync). The part from "real" on is drawn in the gradient.
 const APP_NAME = "Check your real bags";
-const SITE_URL = "check-your-real-bags.netlify.app";
+const SITE_URL = "realbags.netlify.app";
 const splitName = (name) => {
   const up = name.toUpperCase();
   const i = up.indexOf("REAL");

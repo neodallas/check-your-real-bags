@@ -35,7 +35,7 @@ Solana palette (user asked 11 Dec): purple #9945FF -> green #14F195 gradient (`-
 
 ## Still open
 - Demo wallet: the user's own trading wallet with memecoin bags would be the honest demo.
-- Live: https://check-your-real-bags.netlify.app (Netlify project, first named "realbags"; repo github.com/neodallas/check-your-real-bags, first named paper-vs-real; branch main). Key is a secret env var (Production only). Checked 11 Dec: proxy 200, CDN hit with ttl=120 (also for reordered query), 403 outside allowlist, key not in page/bundle.
+- Live: https://realbags.netlify.app (Netlify project "realbags", kept by the user; repo github.com/neodallas/check-your-real-bags, first named paper-vs-real; branch main). Key is a secret env var (Production only). Checked 11 Dec: proxy 200, CDN hit with ttl=120 (also for reordered query), 403 outside allowlist, key not in page/bundle.
 - Jupiter lite-api limits under real traffic (per user IP, so fine for normal use).
 
 ## Rules (from the hackathon / creator campaign)

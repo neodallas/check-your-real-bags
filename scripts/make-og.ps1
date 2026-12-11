@@ -53,7 +53,7 @@ $g.DrawString('Paste a Solana wallet: paper value vs a live sell quote for every
 
 # footer
 $small = New-Object System.Drawing.Font 'Segoe UI Semibold', 24, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
-$g.DrawString('check-your-real-bags.netlify.app', $small, $white, 72, 548, $fmt)
+$g.DrawString('realbags.netlify.app', $small, $white, 72, 548, $fmt)
 # keep this file ASCII (PowerShell 5.1 reads scripts as ANSI): the dot is built from its code
 $t = 'data: Coingecko API  ' + [char]0xB7 + '  quotes: Jupiter'
 $tw = $g.MeasureString($t, $small, 2000, $fmt).Width
