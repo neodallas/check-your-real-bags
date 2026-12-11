@@ -1,6 +1,6 @@
 // Jupiter client: only real "no route" answers mean "can't sell"; anything else is an error.
 import assert from "node:assert/strict";
-import { jup, clearQuotes } from "../src/lib/jup.js";
+import { jup, clearQuotes, setWaitListener } from "../src/lib/jup.js";
 
 const res = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers });
 const fake = (...replies) => {
@@ -34,9 +34,15 @@ await assert.rejects(jup(q(), { fetchFn: fake(res(400, { errorCode: "INVALID_AMO
 await assert.rejects(jup(q(), { fetchFn: fake(res(503, {})).fn }), /Jupiter 503/);
 assert.equal((await jup(e, { fetchFn: fake(res(200, { outAmount: "1" })).fn })).outAmount, "1");
 
-// 429 waits and retries; four in a row give up
-f = fake(res(429, {}), res(200, { outAmount: "7" }));
+// 429 waits and retries (and tells the UI how long); four in a row give up
+const waits = [];
+setWaitListener((until) => waits.push(until - Date.now()));
+const reset = String(Math.floor(Date.now() / 1000) + 30);
+f = fake(res(429, {}, { "x-ratelimit-reset": reset }), res(200, { outAmount: "7" }));
 assert.equal((await jup(q(), { fetchFn: f.fn, wait: nowait })).outAmount, "7");
+assert.equal(waits.length, 1);
+assert.ok(waits[0] > 25_000 && waits[0] <= 31_500, "pause until the reset, told to the listener");
+setWaitListener(null);
 f = fake(res(429, {}), res(429, {}), res(429, {}), res(429, {}));
 await assert.rejects(jup(q(), { fetchFn: f.fn, wait: nowait }), /rate limit/);
 

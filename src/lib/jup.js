@@ -14,6 +14,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // drop remembered quotes (the user asked for fresh ones)
 export const clearQuotes = () => cache.clear();
 
+// the UI can listen for rate-limit pauses, so a long wait doesn't look like a hang
+let onWait = null;
+export const setWaitListener = (fn) => {
+  onWait = fn;
+};
+
 // Returns the quote, or null when there is no route. Throws on anything else.
 export async function jup(params, { fetchFn = fetch, wait = sleep } = {}) {
   const qs = new URLSearchParams(params).toString();
@@ -23,8 +29,9 @@ export async function jup(params, { fetchFn = fetch, wait = sleep } = {}) {
     const res = await fetchFn(`${BASE}?${qs}`);
     if (res.status === 429) {
       const reset = Number(res.headers.get("x-ratelimit-reset"));
-      const ms = reset ? Math.max(1000, reset * 1000 - Date.now() + 500) : 5000 * (attempt + 1);
-      await wait(Math.min(ms, 65_000));
+      const ms = Math.min(reset ? Math.max(1000, reset * 1000 - Date.now() + 500) : 5000 * (attempt + 1), 65_000);
+      onWait?.(Date.now() + ms);
+      await wait(ms);
       continue;
     }
     const body = await res.json().catch(() => ({}));

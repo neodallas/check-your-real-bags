@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cg } from "./lib/api.js";
-import { jup, clearQuotes } from "./lib/jup.js";
+import { jup, clearQuotes, setWaitListener } from "./lib/jup.js";
 import { scanWallet, totals } from "./lib/exit.js";
 import { drawCard, usd } from "./lib/card.js";
 
@@ -137,6 +137,20 @@ function Check() {
   const [unpriced, setUnpriced] = useState(0);
   const [copied, setCopied] = useState("");
   const runId = useRef(0); // only the latest scan may write its results
+  const [waitUntil, setWaitUntil] = useState(0); // Jupiter rate-limit pause ends at (ms)
+  const [, tick] = useState(0);
+
+  // show a countdown while Jupiter's rate limit pauses the scan
+  useEffect(() => {
+    setWaitListener((until) => setWaitUntil((prev) => Math.max(prev, until)));
+    return () => setWaitListener(null);
+  }, []);
+  useEffect(() => {
+    if (waitUntil <= Date.now()) return;
+    const id = setInterval(() => (Date.now() >= waitUntil ? setWaitUntil(0) : tick((n) => n + 1)), 1000);
+    return () => clearInterval(id);
+  }, [waitUntil]);
+  const waitLeft = busy && waitUntil > Date.now() ? Math.ceil((waitUntil - Date.now()) / 1000) : 0;
 
   const value = input.trim();
   const evm = /^0x[0-9a-fA-F]{40}$/.test(value);
@@ -152,6 +166,7 @@ function Check() {
     setCard("");
     setOff(new Set());
     setUnpriced(0);
+    setWaitUntil(0);
     setWallet(addr);
     window.history.replaceState(null, "", `#${addr}`);
     try {
@@ -195,6 +210,7 @@ function Check() {
 
   const counted = useMemo(() => (rows || []).filter((r) => !off.has(r.token)), [rows, off]);
   const t = useMemo(() => totals(counted), [counted]);
+  const quoted = (rows || []).filter((r) => !r.failed).length; // rows Jupiter answered for
   const stuckUsd = counted.filter((r) => r.kind === "stuck").reduce((s, r) => s + r.paper, 0);
 
   const toggle = (token) => {
@@ -230,16 +246,22 @@ function Check() {
         </p>
       </section>
 
-      {status && <p className="status">{status}...</p>}
+      {status && (
+        <p className="status">
+          {status}...
+          {waitLeft > 0 && <><br /><small>Jupiter allows ~100 quotes a minute: pausing {waitLeft}s, then carrying on.</small></>}
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
 
       {rows && rows.length === 0 && <p className="status">No tokens worth $1 or more in this wallet.</p>}
 
-      {rows && rows.length > 0 && t.count === 0 && (
+      {rows && rows.length > 0 && quoted === 0 && (
         <p className="error">Jupiter didn't answer for any of the {rows.length} tokens ({rows[0].error}). Try again in a minute.</p>
       )}
 
-      {rows && t.count > 0 && (
+      {/* shown as long as any token got a quote, even if the user unticked them all */}
+      {rows && quoted > 0 && (
         <>
           <section className="verdict">
             <div className="label"><span className="addr">{short(wallet)}</span> · if you sold everything right now</div>
@@ -248,9 +270,13 @@ function Check() {
               <div className="arrow">→</div>
               <div><small>real</small><b className="hl">{usd(t.real)}</b></div>
             </div>
-            <span className={`pill ${t.pct >= 0.02 ? "bad" : ""}`}>
-              {t.lost >= 1 ? `${usd(t.lost)} (${pct(t.pct)}) evaporates on the way out` : "Your bags are liquid: paper is real"}
-            </span>
+            {t.count === 0 ? (
+              <span className="pill">Every token is unticked: tick some in the table to count them</span>
+            ) : (
+              <span className={`pill ${t.pct >= 0.02 ? "bad" : ""}`}>
+                {t.lost >= 1 ? `${usd(t.lost)} (${pct(t.pct)}) evaporates on the way out` : "Your bags are liquid: paper is real"}
+              </span>
+            )}
           </section>
 
           <section className="stats">
@@ -275,7 +301,7 @@ function Check() {
           </p>
 
           <div className="actions">
-            <button className="go" onClick={() => setCard(drawCard({ name: splitName(APP_NAME), site: SITE_URL, wallet, t, rows: counted }))}>Make my card</button>
+            <button className="go" disabled={t.count === 0} onClick={() => setCard(drawCard({ name: splitName(APP_NAME), site: SITE_URL, wallet, t, rows: counted }))}>Make my card</button>
             <button onClick={() => run(wallet, { fresh: true })} disabled={busy}>Refresh quotes</button>
             <button onClick={copyLink}>Copy link</button>
             {copied && <small className="note copied">{copied}</small>}
