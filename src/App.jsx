@@ -72,45 +72,45 @@ function BagTable({ rows, off, toggle }) {
               if (r.failed) {
                 return (
                   <tr key={r.token} className="off">
-                    <td></td>
-                    <td>
+                    <td className="c-chk"></td>
+                    <td className="c-tok">
                       <div className="tokcell">
                         {r.image ? <img src={r.image} alt="" /> : <span className="noimg" />}
                         <b title={r.name}>{r.symbol}</b>
                         <span className="tag failed" title={`${k.tip} (${r.error})`}>{k.label}</span>
                       </div>
                     </td>
-                    <td className="num">{usd(r.paper)}</td>
-                    <td className="num muted" colSpan={5}>not counted: Jupiter didn't answer, refresh to retry</td>
+                    <td className="num c-paper" data-label="On paper">{usd(r.paper)}</td>
+                    <td className="num muted c-note" colSpan={5}>not counted: Jupiter didn't answer, refresh to retry</td>
                   </tr>
                 );
               }
               return (
                 <tr key={r.token} className={isOff ? "off" : ""}>
-                  <td><input type="checkbox" checked={!isOff} onChange={() => toggle(r.token)} aria-label={`count ${r.symbol}`} /></td>
-                  <td>
+                  <td className="c-chk"><input type="checkbox" checked={!isOff} onChange={() => toggle(r.token)} aria-label={`count ${r.symbol}`} /></td>
+                  <td className="c-tok">
                     <div className="tokcell">
                       {r.image ? <img src={r.image} alt="" /> : <span className="noimg" />}
                       <b title={r.name}>{r.symbol}</b>
                       {k.label && <span className={`tag ${r.kind}`} title={k.tip}>{k.label}</span>}
                     </div>
                   </td>
-                  <td className="num">{usd(r.paper)}</td>
-                  <td className="num"><b>{usd(r.real)}</b></td>
-                  <td className={`num ${r.lost >= 1 ? "neg" : "muted"}`}>
+                  <td className="num c-paper" data-label="On paper">{usd(r.paper)}</td>
+                  <td className="num c-real" data-label="Real, sold now"><b>{usd(r.real)}</b></td>
+                  <td className={`num c-lost ${r.lost >= 1 ? "neg" : "muted"}`} data-label="Evaporates">
                     {r.lost >= 1 ? <>-{usd(r.lost)} <small>({pct(r.loss)})</small></> : "—"}
                   </td>
-                  <td className="num">
+                  <td className="num c-pain" data-label="Sell w/o pain 2% / 5%">
                     {r.noRoute ? "—" : r.safe[0.02] >= r.paper ? <span className="pos">all of it</span> : (
                       <span title="losing at most 2% / at most 5%">{safeTxt(r.safe[0.02], r.paper)} / {safeTxt(r.safe[0.05], r.paper)}</span>
                     )}
                   </td>
-                  <td className="num">
+                  <td className="num c-vol" data-label="Bag vs 24h volume">
                     {r.daysOfVolume === null ? "—" : r.daysOfVolume >= 0.1
                       ? <span className={r.daysOfVolume >= 1 ? "neg" : ""}>{r.daysOfVolume >= 10 ? Math.round(r.daysOfVolume) : r.daysOfVolume.toFixed(1)}× a day</span>
                       : <span className="muted">tiny</span>}
                   </td>
-                  <td>
+                  <td className="c-jup">
                     {!r.noRoute && r.route !== "cash" && (
                       <a className="sell" href={`https://jup.ag/swap/${r.token}-USDC`} target="_blank" rel="noreferrer" title={r.route ? `route: ${r.route}` : ""}>Jupiter ↗</a>
                     )}

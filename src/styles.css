@@ -187,3 +187,45 @@ footer a { color: var(--muted); }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .pair .arrow { display: none; }
 }
+
+/* narrow screens: every table row becomes a small card, nothing to scroll sideways */
+@media (max-width: 900px) {
+  .scroll { overflow: visible; }
+  table, tbody { display: block; }
+  thead { display: none; }
+  tbody tr {
+    display: grid; grid-template-columns: 22px 1fr 1fr;
+    grid-template-areas:
+      "chk tok   tok"
+      ".   paper real"
+      ".   lost  pain"
+      ".   vol   jup";
+    gap: 10px 12px; padding: 14px 16px; border-top: 1px solid var(--line);
+  }
+  tbody td, tbody td.num, tbody td:first-child, tbody td:last-child { display: block; padding: 0; border: 0; text-align: left; white-space: normal; }
+  td.c-chk { grid-area: chk; align-self: center; }
+  td.c-tok { grid-area: tok; min-width: 0; }
+  td.c-jup { grid-area: jup; align-self: end; }
+  td.c-paper { grid-area: paper; }
+  td.c-real { grid-area: real; }
+  td.c-lost { grid-area: lost; }
+  td.c-pain { grid-area: pain; }
+  td.c-vol { grid-area: vol; }
+  td.c-note { grid-area: lost / lost / pain / pain; }
+  tbody td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 2px;
+    color: #6e6a85; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .tokcell { flex-wrap: wrap; }
+}
+
+/* the smallest phones: keep the logo on one line */
+@media (max-width: 360px) {
+  .logo { font-size: 15px; }
+  .bar-in { gap: 10px; padding: 14px 12px; }
+  .bar nav { gap: 10px; }
+  .bar nav a { font-size: 13px; }
+}
+
+/* room at the bottom so the hosting badge never covers the last lines */
+main { padding-bottom: 96px; }
