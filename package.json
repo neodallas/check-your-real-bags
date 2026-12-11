@@ -1,0 +1,21 @@
+{
+  "name": "check-your-real-bags",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:netlify": "netlify dev --offline --no-open",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node scripts/test-exit.mjs && node scripts/test-jup.mjs && node scripts/test-proxy.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  }
+}

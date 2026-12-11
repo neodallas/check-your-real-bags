@@ -1,0 +1,342 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { cg } from "./lib/api.js";
+import { jup, clearQuotes } from "./lib/jup.js";
+import { scanWallet, totals } from "./lib/exit.js";
+import { drawCard, usd } from "./lib/card.js";
+
+// app name (also used on the card; keep index.html in sync). The part from "real" on is drawn in the gradient.
+const APP_NAME = "Check your real bags";
+const SITE_URL = "check-your-real-bags.netlify.app";
+const splitName = (name) => {
+  const up = name.toUpperCase();
+  const i = up.indexOf("REAL");
+  return i > 0 ? [up.slice(0, i).trim(), up.slice(i)] : [up, ""];
+};
+
+// a public wallet with many memecoin bags, for trying the app without your own address
+const DEMO_WALLET = "F2CpQV2RsMMXL1sRqy2ewq3vLuSyvvQT29kt5tYd8G6t";
+const isSolAddress = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
+const short = (a) => `${a.slice(0, 4)}...${a.slice(-4)}`;
+const pct = (v) => `${(v * 100).toFixed(v >= 0.1 ? 0 : 1)}%`;
+const KIND = {
+  stuck: { label: "can't sell", tip: "No route to sell this token right now: it is only worth something on paper." },
+  trap: { label: "exit trap", tip: "Selling it all at once returns over 20% less than its paper value." },
+  thin: { label: "thin", tip: "Selling it all at once returns over 5% less than its paper value." },
+  failed: { label: "no quote", tip: "Jupiter didn't answer for this token. Refresh to try again." },
+  fine: { label: "", tip: "" },
+};
+const safeTxt = (v, paper) => (v === null ? "?" : v >= paper * 0.999 ? "all" : v <= 0 ? "none" : usd(v));
+const hashWallet = () => {
+  try {
+    const h = decodeURIComponent(window.location.hash.slice(1));
+    return isSolAddress(h) ? h : "";
+  } catch {
+    return ""; // a broken link (#%E0) just opens the empty page
+  }
+};
+
+function Logo() {
+  const [a, b] = splitName(APP_NAME);
+  return (
+    <a className="logo" href="/">
+      {a} <b>{b}</b>
+    </a>
+  );
+}
+
+function BagTable({ rows, off, toggle }) {
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h2>Your bags</h2>
+        <small>{rows.length} tokens · sorted by what evaporates · untick junk to leave it out</small>
+      </div>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Token</th>
+              <th className="num">On paper</th>
+              <th className="num">Real, sold now</th>
+              <th className="num">Evaporates</th>
+              <th className="num" title="How much of the bag you can sell in one go while losing at most 2% / 5%">Sell w/o pain 2% / 5%</th>
+              <th className="num" title="Your bag compared with the token's trading volume in the last 24h">Bag vs 24h volume</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const k = KIND[r.kind];
+              const isOff = off.has(r.token);
+              if (r.failed) {
+                return (
+                  <tr key={r.token} className="off">
+                    <td></td>
+                    <td>
+                      <div className="tokcell">
+                        {r.image ? <img src={r.image} alt="" /> : <span className="noimg" />}
+                        <b title={r.name}>{r.symbol}</b>
+                        <span className="tag failed" title={`${k.tip} (${r.error})`}>{k.label}</span>
+                      </div>
+                    </td>
+                    <td className="num">{usd(r.paper)}</td>
+                    <td className="num muted" colSpan={5}>not counted: Jupiter didn't answer, refresh to retry</td>
+                  </tr>
+                );
+              }
+              return (
+                <tr key={r.token} className={isOff ? "off" : ""}>
+                  <td><input type="checkbox" checked={!isOff} onChange={() => toggle(r.token)} aria-label={`count ${r.symbol}`} /></td>
+                  <td>
+                    <div className="tokcell">
+                      {r.image ? <img src={r.image} alt="" /> : <span className="noimg" />}
+                      <b title={r.name}>{r.symbol}</b>
+                      {k.label && <span className={`tag ${r.kind}`} title={k.tip}>{k.label}</span>}
+                    </div>
+                  </td>
+                  <td className="num">{usd(r.paper)}</td>
+                  <td className="num"><b>{usd(r.real)}</b></td>
+                  <td className={`num ${r.lost >= 1 ? "neg" : "muted"}`}>
+                    {r.lost >= 1 ? <>-{usd(r.lost)} <small>({pct(r.loss)})</small></> : "—"}
+                  </td>
+                  <td className="num">
+                    {r.noRoute ? "—" : r.safe[0.02] >= r.paper ? <span className="pos">all of it</span> : (
+                      <span title="losing at most 2% / at most 5%">{safeTxt(r.safe[0.02], r.paper)} / {safeTxt(r.safe[0.05], r.paper)}</span>
+                    )}
+                  </td>
+                  <td className="num">
+                    {r.daysOfVolume === null ? "—" : r.daysOfVolume >= 0.1
+                      ? <span className={r.daysOfVolume >= 1 ? "neg" : ""}>{r.daysOfVolume >= 10 ? Math.round(r.daysOfVolume) : r.daysOfVolume.toFixed(1)}× a day</span>
+                      : <span className="muted">tiny</span>}
+                  </td>
+                  <td>
+                    {!r.noRoute && r.route !== "cash" && (
+                      <a className="sell" href={`https://jup.ag/swap/${r.token}-USDC`} target="_blank" rel="noreferrer" title={r.route ? `route: ${r.route}` : ""}>Jupiter ↗</a>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Check() {
+  const [input, setInput] = useState(hashWallet);
+  const [wallet, setWallet] = useState("");
+  const [rows, setRows] = useState(null);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [off, setOff] = useState(new Set());
+  const [card, setCard] = useState("");
+  const [unpriced, setUnpriced] = useState(0);
+  const [copied, setCopied] = useState("");
+  const runId = useRef(0); // only the latest scan may write its results
+
+  const value = input.trim();
+  const evm = /^0x[0-9a-fA-F]{40}$/.test(value);
+  const ok = isSolAddress(value);
+
+  async function run(addr, { fresh = false } = {}) {
+    const id = ++runId.current;
+    const mine = () => id === runId.current;
+    if (fresh) clearQuotes();
+    setBusy(true);
+    setError("");
+    setRows(null);
+    setCard("");
+    setOff(new Set());
+    setUnpriced(0);
+    setWallet(addr);
+    window.history.replaceState(null, "", `#${addr}`);
+    try {
+      const res = await scanWallet(cg, jup, addr, { onProgress: (s) => mine() && setStatus(s) });
+      if (!mine()) return;
+      setRows(res.rows);
+      setUnpriced(res.unpriced);
+    } catch (e) {
+      if (mine()) setError(e.message);
+    } finally {
+      if (mine()) {
+        setBusy(false);
+        setStatus("");
+      }
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied("Link copied");
+    } catch {
+      setCopied("Couldn't copy: use the address bar");
+    }
+    setTimeout(() => setCopied(""), 2500);
+  }
+
+  // a shared link (#address) runs straight away
+  useEffect(() => {
+    const go = () => {
+      const w = hashWallet();
+      if (w) {
+        setInput(w);
+        run(w);
+      }
+    };
+    go();
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, []);
+
+  const counted = useMemo(() => (rows || []).filter((r) => !off.has(r.token)), [rows, off]);
+  const t = useMemo(() => totals(counted), [counted]);
+  const stuckUsd = counted.filter((r) => r.kind === "stuck").reduce((s, r) => s + r.paper, 0);
+
+  const toggle = (token) => {
+    const next = new Set(off);
+    next.has(token) ? next.delete(token) : next.add(token);
+    setOff(next);
+    setCard("");
+  };
+
+  return (
+    <>
+      <section className="hero">
+        <h1>
+          What are your bags<br />
+          <span className="hl">really worth</span>?
+        </h1>
+        <p className="sub">
+          Your wallet shows price × amount. We ask for a live sell quote for every token: that's what you'd actually get.
+        </p>
+        <form className="search" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) run(value); }}>
+          <input aria-label="Solana wallet address" placeholder="Paste a Solana wallet address" value={input}
+            onChange={(e) => setInput(e.target.value)} spellCheck={false} />
+          <button className="go" disabled={!ok || busy}>{busy ? "Checking..." : "Check my bags"}</button>
+        </form>
+        {!busy && !rows && (
+          <button type="button" className="demo" onClick={() => { setInput(DEMO_WALLET); run(DEMO_WALLET); }}>
+            No wallet handy? Try a public memecoin wallet →
+          </button>
+        )}
+        {evm && <p className="error">That's an EVM address. This works with Solana wallets only.</p>}
+        <p className="trust">
+          Read-only: just paste an address. No wallet connection, no signatures, addresses aren't saved. Sell quotes come from Jupiter and only include the token and amount.
+        </p>
+      </section>
+
+      {status && <p className="status">{status}...</p>}
+      {error && <p className="error">{error}</p>}
+
+      {rows && rows.length === 0 && <p className="status">No tokens worth $1 or more in this wallet.</p>}
+
+      {rows && rows.length > 0 && t.count === 0 && (
+        <p className="error">Jupiter didn't answer for any of the {rows.length} tokens ({rows[0].error}). Try again in a minute.</p>
+      )}
+
+      {rows && t.count > 0 && (
+        <>
+          <section className="verdict">
+            <div className="label"><span className="addr">{short(wallet)}</span> · if you sold everything right now</div>
+            <div className="pair">
+              <div><small>on paper</small><s>{usd(t.paper)}</s></div>
+              <div className="arrow">→</div>
+              <div><small>real</small><b className="hl">{usd(t.real)}</b></div>
+            </div>
+            <span className={`pill ${t.pct >= 0.02 ? "bad" : ""}`}>
+              {t.lost >= 1 ? `${usd(t.lost)} (${pct(t.pct)}) evaporates on the way out` : "Your bags are liquid: paper is real"}
+            </span>
+          </section>
+
+          <section className="stats">
+            <div><span>on paper</span><b>{usd(t.paper)}</b></div>
+            <div><span>real, sold now</span><b className="pos">{usd(t.real)}</b></div>
+            <div><span>evaporates</span><b className={t.lost >= 1 ? "neg" : ""}>{usd(t.lost)}</b></div>
+            <div><span>can't be sold</span><b className={t.stuck ? "neg" : ""}>{t.stuck ? `${t.stuck} · ${usd(stuckUsd)}` : "none"}</b></div>
+          </section>
+
+          {t.failed > 0 && (
+            <p className="warn">
+              {t.failed} token{t.failed === 1 ? "" : "s"} got no quote from Jupiter and {t.failed === 1 ? "is" : "are"} left out of the totals. Refresh quotes to retry.
+            </p>
+          )}
+
+          <BagTable rows={rows} off={off} toggle={toggle} />
+
+          <p className="note">
+            Real = a live Jupiter quote for selling the whole bag for USDC right now (before network fees). "Sell w/o pain" = how much
+            you can sell in one go while getting at most 2% / 5% less than the paper value. Prices and liquidity change every minute.
+            {unpriced > 0 && ` ${unpriced} token${unpriced === 1 ? "" : "s"} in this wallet ${unpriced === 1 ? "has" : "have"} no Coingecko price (often spam or brand-new tokens) and ${unpriced === 1 ? "isn't" : "aren't"} listed.`}
+          </p>
+
+          <div className="actions">
+            <button className="go" onClick={() => setCard(drawCard({ name: splitName(APP_NAME), site: SITE_URL, wallet, t, rows: counted }))}>Make my card</button>
+            <button onClick={() => run(wallet, { fresh: true })} disabled={busy}>Refresh quotes</button>
+            <button onClick={copyLink}>Copy link</button>
+            {copied && <small className="note copied">{copied}</small>}
+          </div>
+          {card && (
+            <div className="share">
+              <img src={card} alt="paper value vs real value card" />
+              <a className="dl" href={card} download="check-your-real-bags.png">Download PNG</a>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+const AUTHOR = "0xNeodallas";
+const AUTHOR_URL = "https://x.com/0xNeodallas";
+const REPO_URL = "https://github.com/neodallas/check-your-real-bags";
+
+export default function App() {
+  return (
+    <>
+      <header className="bar">
+        <div className="bar-in">
+          <Logo />
+          <nav>
+            <a href="#how" onClick={(e) => { e.preventDefault(); document.getElementById("how").scrollIntoView({ behavior: "smooth" }); }}>How it works</a>
+            <a href="#safety" onClick={(e) => { e.preventDefault(); document.getElementById("safety").scrollIntoView({ behavior: "smooth" }); }}>Safety</a>
+            <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+          </nav>
+          <span className="chip"><i /> Solana</span>
+        </div>
+      </header>
+      <main>
+        <Check />
+
+        <section className="how" id="how">
+          <h3>How it works</h3>
+          <div className="steps">
+            <div><b>1 · Paper</b>Coingecko reads every token in the wallet with its amount, price and value. That's the number your wallet shows.</div>
+            <div><b>2 · Real</b>For each token we ask Jupiter for a live quote to sell the whole bag for USDC. That's what you'd actually get.</div>
+            <div><b>3 · The gap</b>Thin pools, price impact and dead tokens: you see what evaporates and how much you could sell without pain.</div>
+          </div>
+        </section>
+
+        <section className="safe" id="safety">
+          <h3>Stay safe</h3>
+          <ul>
+            <li><b>Never</b> share a seed phrase or private key, or sign anything to "check" or "unlock" a wallet. This site only needs a public address.</li>
+            <li>We never DM first and never send claim links. Anyone who does is a scammer.</li>
+            <li>We don't trade for you: "Jupiter ↗" just opens jup.ag, where you'd review and sign the swap yourself.</li>
+            <li>Built by <a href={AUTHOR_URL} target="_blank" rel="noreferrer">@{AUTHOR}</a> · open source on <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>.</li>
+          </ul>
+        </section>
+
+        <footer>
+          <span>Prices, balances and liquidity: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Coingecko API</a> · sell quotes: <a href="https://jup.ag" target="_blank" rel="noreferrer">Jupiter</a></span>
+          <span>Built for Long Tail · Coingecko API x Superteam · estimates, not financial advice</span>
+        </footer>
+      </main>
+    </>
+  );
+}
