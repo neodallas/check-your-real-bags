@@ -112,7 +112,7 @@ function BagTable({ rows, off, toggle }) {
                   </td>
                   <td className="c-jup">
                     {!r.noRoute && r.route !== "cash" && (
-                      <a className="sell" href={`https://jup.ag/swap/${r.token}-USDC`} target="_blank" rel="noreferrer" title={r.route ? `route: ${r.route}` : ""}>Jupiter ↗</a>
+                      <a className="sell" href={`https://jup.ag/swap?sell=${r.token}&buy=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`} target="_blank" rel="noreferrer" title={r.route ? `route: ${r.route}` : ""}>Jupiter ↗</a>
                     )}
                   </td>
                 </tr>
