@@ -33,14 +33,11 @@ Why not estimate "real" from Coingecko's pool reserves? We tried: a constant-pro
 
 ## Run it
 
-1. `npm install`
-2. Deploy to Netlify (connect the GitHub repo; build settings come from `netlify.toml`).
-3. In Netlify: Project configuration > Environment variables > add `COINGECKO_API_KEY` (mark it secret).
-4. Redeploy.
+1. `npm install` and `npm i -g netlify-cli`
+2. Copy `.env.example` to `.env` and add your Coingecko API key.
+3. `npm run dev:netlify`, then open http://localhost:8888
 
-Local dev with the API proxy: `npm i -g netlify-cli`, copy `.env.example` to `.env`, add the key, run `npm run dev:netlify`.
-
-Tests with mock data: `npm test`. Real run from the command line: `node scripts/run-exit.mjs <wallet>`. The link preview image is drawn by `scripts/make-og.ps1`.
+Tests: `npm test`. To deploy, connect the repo to Netlify and add `COINGECKO_API_KEY` as a secret environment variable.
 
 ## Security and privacy
 
