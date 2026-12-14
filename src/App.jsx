@@ -22,7 +22,7 @@ const KIND = {
   stuck: { label: "can't sell", tip: "No route to sell this token right now: it is only worth something on paper." },
   trap: { label: "exit trap", tip: "Selling it all at once returns over 20% less than its paper value." },
   thin: { label: "thin", tip: "Selling it all at once returns over 5% less than its paper value." },
-  failed: { label: "no quote", tip: "Jupiter didn't answer for this token. Refresh to try again." },
+  failed: { label: "no quote", tip: "Jupiter didn't answer for this token. Press Check my bags again to retry." },
   fine: { label: "", tip: "" },
 };
 const safeTxt = (v, paper) => (v === null ? "?" : v >= paper * 0.999 ? "all" : v <= 0 ? "none" : usd(v));
@@ -35,10 +35,41 @@ const hashWallet = () => {
   }
 };
 
+// back to the start screen: drop the #wallet from the address (as a new history entry, so
+// "Back" returns to the result) and let Check's hashchange listener clear everything
+const goHome = () => {
+  if (window.location.hash) window.history.pushState(null, "", window.location.pathname + window.location.search);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+};
+
+// data:image/png;base64,... -> Blob, without fetch (the CSP doesn't allow fetching data: URLs)
+const dataUrlBlob = (url) => {
+  const [head, b64] = url.split(",");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: head.slice(5, head.indexOf(";")) });
+};
+
+// Solana mark: three slanted bars in the purple -> green gradient
+function SolMark() {
+  return (
+    <svg className="sol" viewBox="0 0 24 20" aria-hidden="true">
+      <defs>
+        <linearGradient id="solg" x1="0" y1="20" x2="24" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#9945FF" />
+          <stop offset="1" stopColor="#14F195" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#solg)" d="M4.3 15.1h18.9l-3.5 3.6H0.8zM4.3 1.3h18.9l-3.5 3.6H0.8zM19.7 8.2H0.8l3.5 3.6h18.9z" />
+    </svg>
+  );
+}
+
 function Logo() {
   const [a, b] = splitName(APP_NAME);
   return (
-    <a className="logo" href="/">
+    <a className="logo" href="/" onClick={(e) => { e.preventDefault(); goHome(); }}>
       {a} <b>{b}</b>
     </a>
   );
@@ -81,7 +112,7 @@ function BagTable({ rows, off, toggle }) {
                       </div>
                     </td>
                     <td className="num c-paper" data-label="On paper">{usd(r.paper)}</td>
-                    <td className="num muted c-note" colSpan={5}>not counted: Jupiter didn't answer, refresh to retry</td>
+                    <td className="num muted c-note" colSpan={5}>not counted: Jupiter didn't answer, check again to retry</td>
                   </tr>
                 );
               }
@@ -125,9 +156,10 @@ function BagTable({ rows, off, toggle }) {
   );
 }
 
-function Check() {
+function Check({ onActive }) {
   const [input, setInput] = useState(hashWallet);
-  const [wallet, setWallet] = useState("");
+  const inputRef = useRef(null);
+  const [wallet, setWallet] = useState(hashWallet); // set at once for a shared link, so the start screen doesn't flash
   const [rows, setRows] = useState(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -135,7 +167,6 @@ function Check() {
   const [off, setOff] = useState(new Set());
   const [card, setCard] = useState("");
   const [unpriced, setUnpriced] = useState(0);
-  const [copied, setCopied] = useState("");
   const runId = useRef(0); // only the latest scan may write its results
   const [waitUntil, setWaitUntil] = useState(0); // Jupiter rate-limit pause ends at (ms)
   const [, tick] = useState(0);
@@ -168,9 +199,15 @@ function Check() {
     setUnpriced(0);
     setWaitUntil(0);
     setWallet(addr);
-    window.history.replaceState(null, "", `#${addr}`);
+    // a new history entry per wallet, so "Back" returns to the start screen or the previous wallet
+    if (hashWallet() !== addr) window.history.pushState(null, "", `#${addr}`);
     try {
-      const res = await scanWallet(cg, jup, addr, { onProgress: (s) => mine() && setStatus(s) });
+      // once the user moves on (another wallet, the start screen), a scan stops asking the APIs,
+      // so it doesn't eat into Jupiter's per-minute limit for the next one
+      const stop = () => Promise.reject(new Error("cancelled"));
+      const cgLive = (...a) => (mine() ? cg(...a) : stop());
+      const jupLive = (...a) => (mine() ? jup(...a) : stop());
+      const res = await scanWallet(cgLive, jupLive, addr, { onProgress: (s) => mine() && setStatus(s) });
       if (!mine()) return;
       setRows(res.rows);
       setUnpriced(res.unpriced);
@@ -184,26 +221,54 @@ function Check() {
     }
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied("Link copied");
-    } catch {
-      setCopied("Couldn't copy: use the address bar");
-    }
-    setTimeout(() => setCopied(""), 2500);
+  // back to the start screen: stop any scan and clear the field and the results
+  function reset() {
+    runId.current++; // a scan still running won't write its results
+    setBusy(false);
+    setStatus("");
+    setError("");
+    setRows(null);
+    setCard("");
+    setOff(new Set());
+    setUnpriced(0);
+    setWaitUntil(0);
+    setWallet("");
+    setInput("");
+    window.scrollTo({ top: 0 });
+    inputRef.current?.focus();
   }
 
-  // a shared link (#address) runs straight away
+  const [imgCopied, setImgCopied] = useState("");
+  const flash = (msg, set) => {
+    set(msg);
+    setTimeout(() => set(""), 2500);
+  };
+
+  async function copyImage() {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": dataUrlBlob(card) })]);
+      flash("Image copied: paste it into your post", setImgCopied);
+    } catch {
+      flash("This browser can't copy images: use Download PNG", setImgCopied);
+    }
+  }
+
+  // tell the page whether a wallet is on screen (the start-screen sections hide while it is)
+  useEffect(() => onActive?.(!!wallet), [wallet]);
+
+  // a shared link (#address) runs straight away; no address (logo, "Check another wallet",
+  // or Back to the start) shows the start screen
   useEffect(() => {
     const go = () => {
       const w = hashWallet();
       if (w) {
         setInput(w);
         run(w);
+      } else {
+        reset();
       }
     };
-    go();
+    if (hashWallet()) go();
     window.addEventListener("hashchange", go);
     return () => window.removeEventListener("hashchange", go);
   }, []);
@@ -230,8 +295,8 @@ function Check() {
         <p className="sub">
           Your wallet shows price × amount. We ask for a live sell quote for every token: that's what you'd actually get.
         </p>
-        <form className="search" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) run(value); }}>
-          <input aria-label="Solana wallet address" placeholder="Paste a Solana wallet address" value={input}
+        <form className="search" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) run(value, { fresh: value === wallet }); }}>
+          <input ref={inputRef} aria-label="Solana wallet address" placeholder="Paste a Solana wallet address" value={input}
             onChange={(e) => setInput(e.target.value)} spellCheck={false} />
           <button className="go" disabled={!ok || busy}>{busy ? "Checking..." : "Check my bags"}</button>
         </form>
@@ -277,6 +342,7 @@ function Check() {
                 {t.lost >= 1 ? `${usd(t.lost)} (${pct(t.pct)}) evaporates on the way out` : "Your bags are liquid: paper is real"}
               </span>
             )}
+            <div><button type="button" className="another" onClick={goHome}>← Check another wallet</button></div>
           </section>
 
           <section className="stats">
@@ -288,7 +354,7 @@ function Check() {
 
           {t.failed > 0 && (
             <p className="warn">
-              {t.failed} token{t.failed === 1 ? "" : "s"} got no quote from Jupiter and {t.failed === 1 ? "is" : "are"} left out of the totals. Refresh quotes to retry.
+              {t.failed} token{t.failed === 1 ? "" : "s"} got no quote from Jupiter and {t.failed === 1 ? "is" : "are"} left out of the totals. Press "Check my bags" again to retry.
             </p>
           )}
 
@@ -301,15 +367,18 @@ function Check() {
           </p>
 
           <div className="actions">
-            <button className="go" disabled={t.count === 0} onClick={() => setCard(drawCard({ name: splitName(APP_NAME), site: SITE_URL, wallet, t, rows: counted }))}>Make my card</button>
-            <button onClick={() => run(wallet, { fresh: true })} disabled={busy}>Refresh quotes</button>
-            <button onClick={copyLink}>Copy link</button>
-            {copied && <small className="note copied">{copied}</small>}
+            <button className="go big" disabled={t.count === 0} onClick={() => setCard(drawCard({ name: splitName(APP_NAME), site: SITE_URL, wallet, t, rows: counted }))}>Make my card</button>
+            <button type="button" className="another" onClick={goHome}>← Check another wallet</button>
           </div>
           {card && (
             <div className="share">
               <img src={card} alt="paper value vs real value card" />
-              <a className="dl" href={card} download="check-your-real-bags.png">Download PNG</a>
+              <div className="share-actions">
+                <a className="btn" href={card} download="check-your-real-bags.png">Download PNG</a>
+                <button type="button" onClick={copyImage}>Copy image</button>
+                <button type="button" onClick={goHome}>Check another wallet</button>
+                {imgCopied && <small className="note copied">{imgCopied}</small>}
+              </div>
             </div>
           )}
         </>
@@ -323,22 +392,29 @@ const AUTHOR_URL = "https://x.com/0xNeodallas";
 const REPO_URL = "https://github.com/neodallas/check-your-real-bags";
 
 export default function App() {
+  // a wallet is being checked or shown: the start-screen sections step aside
+  const [active, setActive] = useState(() => !!hashWallet());
   return (
     <>
       <header className="bar">
         <div className="bar-in">
           <Logo />
           <nav>
-            <a href="#how" onClick={(e) => { e.preventDefault(); document.getElementById("how").scrollIntoView({ behavior: "smooth" }); }}>How it works</a>
-            <a href="#safety" onClick={(e) => { e.preventDefault(); document.getElementById("safety").scrollIntoView({ behavior: "smooth" }); }}>Safety</a>
+            {!active && (
+              <>
+                <a href="#how" onClick={(e) => { e.preventDefault(); document.getElementById("how").scrollIntoView({ behavior: "smooth" }); }}>How it works</a>
+                <a href="#safety" onClick={(e) => { e.preventDefault(); document.getElementById("safety").scrollIntoView({ behavior: "smooth" }); }}>Safety</a>
+              </>
+            )}
             <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
           </nav>
-          <span className="chip"><i /> Solana</span>
+          <span className="chip"><SolMark /> Solana</span>
         </div>
       </header>
       <main>
-        <Check />
+        <Check onActive={setActive} />
 
+        {!active && (<>
         <section className="how" id="how">
           <h3>How it works</h3>
           <div className="steps">
@@ -354,13 +430,14 @@ export default function App() {
             <li><b>Never</b> share a seed phrase or private key, or sign anything to "check" or "unlock" a wallet. This site only needs a public address.</li>
             <li>We never DM first and never send claim links. Anyone who does is a scammer.</li>
             <li>We don't trade for you: "Jupiter ↗" just opens jup.ag, where you'd review and sign the swap yourself.</li>
-            <li>Built by <a href={AUTHOR_URL} target="_blank" rel="noreferrer">@{AUTHOR}</a> · open source on <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>.</li>
           </ul>
         </section>
+        </>)}
 
         <footer>
+          <span>Built by <a href={AUTHOR_URL} target="_blank" rel="noreferrer">@{AUTHOR}</a> · open source on <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a></span>
           <span>Prices, balances and liquidity: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Coingecko API</a> · sell quotes: <a href="https://jup.ag" target="_blank" rel="noreferrer">Jupiter</a></span>
-          <span>Built for Long Tail · Coingecko API x Superteam · estimates, not financial advice</span>
+          <span>Made for the Long Tail hackathon · Coingecko API x Superteam · estimates, not financial advice</span>
         </footer>
       </main>
     </>

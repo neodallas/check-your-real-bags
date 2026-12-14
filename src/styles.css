@@ -46,7 +46,7 @@ a { color: inherit; }
   border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px;
   font-size: 13px; font-weight: 600; background: var(--panel);
 }
-.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+.chip svg.sol { width: 16px; height: 13px; display: block; flex: none; }
 
 main { max-width: 1040px; margin: 0 auto; padding: 0 24px 80px; }
 
@@ -141,9 +141,20 @@ a.sell { color: var(--muted); text-decoration: none; font-weight: 700; font-size
 a.sell:hover { color: var(--green); }
 
 .note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 14px 2px 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 22px; }
+.actions { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 30px; }
+button.go.big { font-size: 18px; padding: 16px 48px; border-radius: 12px; min-width: 260px; }
+@media (max-width: 480px) { button.go.big { width: 100%; } }
 .share img { width: 100%; border-radius: 14px; border: 1px solid var(--line); margin-top: 14px; display: block; }
-.share a.dl { color: var(--green); font-weight: 700; display: inline-block; margin-top: 10px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.share-actions .note { margin: 0; }
+.share a.btn {
+  display: inline-block; text-decoration: none; border-radius: 10px; padding: 12px 22px;
+  background: var(--grad); color: #0b0a10; font-weight: 800;
+}
+.share a.btn:hover { filter: brightness(1.1); }
+.share-actions button { padding: 12px 22px; }
+button.another { background: none; border: 0; padding: 0; margin-top: 16px; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+button.another:hover { color: var(--text); }
 
 button.demo {
   background: none; border: 0; padding: 0; margin-top: 14px;
